@@ -41,10 +41,18 @@
   /* ---------- tab ---------- */
   const catNames = () => (D.cats || []).map((c) => c.name);
   const icon = (p, s) => { const c = (D.cats || []).find((x) => x.name === p.cat) || {}; return icon3d(c.icon, c.c1, c.c2, s, p.img || c.img); };
+  const vkey = (v) => { const m = /[a-z0-9]+/.exec(String(v || '').toLowerCase()); return m ? m[0] : ''; };
+  function vList() { const m = new Map(); D.products.forEach((p) => { const k = vkey(p.vendor); if (k && !m.has(k)) m.set(k, p.vendor); }); ['raflex', 'reborn'].forEach((k) => { if (!m.has(k)) m.set(k, k === 'raflex' ? 'Raflex.id' : 'Reborn Store'); }); return [...m]; }
+  function vBox() {
+    const V = D.vendorOn || (D.vendorOn = {}), L = vList();
+    return '<div class="box glass"><h3>Vendor aktif</h3><p class="sub" style="margin:0 0 10px">Vendor OFF = semua produknya tampil <b>Stok kosong</b> di toko. Produk yang sama dari dua vendor otomatis menampilkan harga termurah dari vendor yang ON.</p><div class="row2">' +
+      L.map(([k, n]) => '<button class="btn sm ' + (V[k] === false ? '' : 'pri') + '" data-vtog="' + k + '">' + esc(n) + ': ' + (V[k] === false ? 'OFF' : 'ON') + '</button>').join('') +
+      '</div><div class="row2" style="margin-top:8px"><button class="btn sm" data-vall="1">ON semua</button><button class="btn sm" data-vall="0">OFF semua</button></div></div>';
+  }
   function tProduk() {
     const q = fq.toLowerCase(), rows = D.products.map((p, i) => [p, i]).filter(([p]) => (!fc || p.cat === fc) && (!q || (p.cat + ' ' + p.name + ' ' + (p.vendor || '')).toLowerCase().includes(q)));
-    return '<div class="box glass"><div class="row2"><input class="inp" id="fq" placeholder="Cari produk / vendor…" value="' + esc(fq) + '" style="flex:1 1 180px"><select class="inp" id="fc" style="flex:1 1 160px"><option value="">Semua kategori</option>' + catNames().map((c) => '<option' + (fc === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div><div class="row2" style="margin-top:10px"><button class="btn pri sm" data-act="padd">＋ Produk</button><button class="btn sm" data-act="cats">Kategori & SNK</button><button class="btn sm" data-act="formula">Atur rumus harga</button><button class="btn sm" data-act="recalc">Hitung ulang harga otomatis</button></div></div>' +
-      rows.map(([p, i]) => '<div class="prow glass">' + icon(p, 48) + '<div class="mid"><b>' + esc(p.name || '(tanpa nama)') + '</b><small>' + esc(p.cat) + ' · ' + dur(p.days) + (p.vendor ? ' · vendor: ' + esc(p.vendor) : '') + '</small><div style="margin-top:4px"><span class="badge ' + (p.auto ? 'ok' : '') + '">' + (p.auto ? 'Rumus' : 'Manual') + '</span>' + (p.hidden ? '<span class="badge warn">Disembunyikan</span>' : '') + '<span class="badge">' + (typeof p.stock === 'number' ? 'Stok ' + p.stock : 'Stok ∞') + '</span></div></div><div style="text-align:right"><b>' + rp(p.price || 0) + '</b><br><small>modal ' + rp(p.modal || 0) + '</small></div><button class="btn sm" data-edit="' + i + '">Edit</button></div>').join('') || '<div class="box glass">Tidak ada produk.</div>';
+    return vBox() + '<div class="box glass"><div class="row2"><input class="inp" id="fq" placeholder="Cari produk / vendor…" value="' + esc(fq) + '" style="flex:1 1 180px"><select class="inp" id="fc" style="flex:1 1 160px"><option value="">Semua kategori</option>' + catNames().map((c) => '<option' + (fc === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div><div class="row2" style="margin-top:10px"><button class="btn pri sm" data-act="padd">＋ Produk</button><button class="btn sm" data-act="cats">Kategori & SNK</button><button class="btn sm" data-act="formula">Atur rumus harga</button><button class="btn sm" data-act="recalc">Hitung ulang harga otomatis</button></div></div>' +
+      rows.map(([p, i]) => '<div class="prow glass">' + icon(p, 48) + '<div class="mid"><b>' + esc(p.name || '(tanpa nama)') + '</b><small>' + esc(p.cat) + ' · ' + dur(p.days) + (p.vendor ? ' · vendor: ' + esc(p.vendor) : '') + '</small><div style="margin-top:4px"><span class="badge ' + (p.auto ? 'ok' : '') + '">' + (p.auto ? 'Rumus' : 'Manual') + '</span>' + (p.hidden ? '<span class="badge warn">Disembunyikan</span>' : '') + '<span class="badge">' + (typeof p.stock === 'number' ? 'Stok ' + p.stock : 'Stok ∞') + '</span>' + (p.group ? '<span class="badge">Grup</span>' : '') + (D.vendorOn && D.vendorOn[vkey(p.vendor)] === false ? '<span class="badge warn">Vendor OFF</span>' : '') + '</div></div><div style="text-align:right"><b>' + rp(p.price || 0) + '</b><br><small>modal ' + rp(p.modal || 0) + '</small></div><button class="btn sm" data-pstk="' + i + '">' + (p.stock === 0 ? 'Sediakan' : 'Kosongkan') + '</button><button class="btn sm" data-edit="' + i + '">Edit</button></div>').join('') || '<div class="box glass">Tidak ada produk.</div>';
   }
   function tPesanan() {
     if (!orders) return '<div class="box glass">Memuat pesanan…</div>';
@@ -93,7 +101,7 @@
     const p = D.products[i], c = recalc(p), P = 'products.' + i;
     sheet('<h3>Edit produk</h3>' + F(P + '.name', 'Nama produk') + '<div class="g2">' + F(P + '.cat', 'Kategori', { sel: catNames().map((x) => [x, x]) }) + F(P + '.days', 'Durasi (hari)', { t: 'n' }) + F(P + '.vendor', 'Nama vendor (privat)') + F(P + '.modal', 'Harga dari vendor / modal (Rp)', { t: 'n' }) + '</div>' +
       '<div class="f"><label>Harga End User</label><select class="inp" data-p="' + P + '.auto" data-t="ab"><option value="a"' + (p.auto ? ' selected' : '') + '>Otomatis dari rumus SOP</option><option value="m"' + (p.auto ? '' : ' selected') + '>Manual (isi sendiri)</option></select></div>' + F(P + '.price', 'Harga End User (tampil di toko)', { t: 'n' }) + '<div class="pv" id="pv"></div>' +
-      '<div class="g2">' + F(P + '.stock', 'Stok (kosongkan = tak terbatas)', { t: 'n' }) + '</div>' + F(P + '.hidden', 'Sembunyikan dari toko', { t: 'b' }) + F(P + '.note', 'SNK tambahan khusus produk ini (satu baris = satu poin)', { rows: 3 }) + UP(P + '.img', 'Gambar khusus produk (opsional)', 'icon') +
+      '<div class="g2">' + F(P + '.stock', 'Stok (kosongkan = tak terbatas, 0 = Stok kosong)', { t: 'n' }) + '</div>' + F(P + '.group', 'Kode grup (isi sama pada produk yang sama dari 2 vendor; kosongkan jika tidak digabung)', { ph: 'contoh: spotify-1b' }) + F(P + '.hidden', 'Sembunyikan dari toko', { t: 'b' }) + F(P + '.note', 'SNK tambahan khusus produk ini (satu baris = satu poin)', { rows: 3 }) + UP(P + '.img', 'Gambar khusus produk (opsional)', 'icon') +
       '<div class="row2" style="margin-top:12px"><button class="btn pri" data-close>Selesai</button><button class="btn" data-pdel="' + i + '">Hapus produk</button></div>');
     pvUpdate(i);
   }
@@ -123,12 +131,20 @@
     if (t.dataset.p && /^cats\.\d+\.(icon|c1|c2)$/.test(t.dataset.p)) { const i = t.dataset.p.split('.')[1]; cSheet(); return; }
     if (t.dataset.up) { const f = t.files[0]; if (!f) return; toast('Mengunggah…'); try { const u = await upload(f, t.dataset.kind); set(t.dataset.up, u); reSheet(); toast('Gambar terunggah. Jangan lupa Simpan.'); } catch (er) { toast(er.message, true); } t.value = ''; }
     if (t.dataset.imp) { const f = t.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (!j || !Array.isArray(j.products)) throw new Error('Bukan file cadangan yang valid'); if (!j.brand || !j.payment || !j.contact) throw new Error('File ini hanya berisi katalog. Pakai tombol Perbarui katalog di bawah, bukan Pulihkan.'); if (!confirm('Timpa semua data di panel dengan isi cadangan? (Belum tersimpan sampai kamu menekan Simpan)')) return; D = j; mark(); render(); toast('Cadangan dimuat. Tekan Simpan untuk menerapkan.'); } catch (er) { toast(er.message, true); } t.value = ''; }
-    if (t.dataset.merge) { const f = t.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); mergeCatalog(j); } catch (er) { toast(er.message, true); } t.value = ''; return; }
+    if (t.dataset.merge) { const f = t.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (j && Array.isArray(j.testimoni) && !Array.isArray(j.products)) { await importTesti(j.testimoni); t.value = ''; return; } mergeCatalog(j); } catch (er) { toast(er.message, true); } t.value = ''; return; }
     if (t.dataset.op) { try { await call('order-set', { id: t.dataset.op, pub: t.checked }); toast('Disimpan'); } catch (er) { toast(er.message, true); } }
   });
+  async function importTesti(list) {
+    if (!list.length || list.length > 30) throw new Error('File testimoni tidak valid');
+    if (!confirm('Tambahkan ' + list.length + ' foto testimoni ke toko?')) return;
+    toast('Mengunggah foto…'); const add = [];
+    for (const t of list) { let img = ''; if (typeof t.imgData === 'string' && /^data:image\/jpeg;base64,/.test(t.imgData) && t.imgData.length < 780000) img = (await call('upload', { data: t.imgData })).url; if (!img) continue; add.push({ nama: String(t.nama || 'Pelanggan Zero To One'), produk: String(t.produk || ''), tanggal: String(t.tanggal || ''), teks: String(t.teks || ''), img }); }
+    if (!add.length) throw new Error('Tidak ada foto yang valid');
+    D.testimoni = (Array.isArray(D.testimoni) ? D.testimoni.filter((x) => x.img && !/^t[1-5]\.jpg$/.test(x.img)) : []).concat(add); mark(); render(); toast('Testimoni dimuat. Tekan Simpan.');
+  }
   function mergeCatalog(j) {
     if (!j || !Array.isArray(j.products) || !Array.isArray(j.cats)) throw new Error('Bukan file katalog yang valid');
-    const isSeed = (id) => /^(p\d{2,3}|n\d{1,2})$/.test(id), old = new Map(D.products.map((p) => [p.id, p]));
+    const isSeed = (id) => /^(p\d{2,3}|n\d{1,2}|v\d{3})$/.test(id), old = new Map(D.products.map((p) => [p.id, p]));
     const keep = D.products.filter((p) => !isSeed(p.id)); let up = 0, add = 0;
     const seeded = j.products.map((n) => { const o = old.get(n.id); if (o) { up++; return Object.assign({}, n, { stock: o.stock == null ? null : o.stock }); } add++; return Object.assign({}, n, { stock: null }); });
     const del = D.products.filter((p) => isSeed(p.id) && !j.products.some((n) => n.id === p.id)).length;
@@ -158,6 +174,9 @@
       if (d.cdel) { const c = D.cats[+d.cdel]; if (D.products.some((x) => x.cat === c.name)) return toast('Pindahkan/hapus produk di kategori ini dulu', true); D.cats.splice(+d.cdel, 1); mark(); return cSheet(); }
       if (d.os) { const [id, st] = d.os.split('|'); const j = await call('order-set', { id, status: st }); if (j.stockInfo) { const p = D.products.find((x) => x.id === j.stockInfo.pid); if (p) p.stock = j.stockInfo.stock; rev = j.rev; } await act('orders'); return toast('Status diperbarui'); }
       if (d.od) { if (t.dataset.arm !== '1') { t.dataset.arm = '1'; t.textContent = 'Yakin?'; return; } await call('order-del', { id: d.od }); return act('orders'); }
+      if (d.vtog) { D.vendorOn = D.vendorOn || {}; D.vendorOn[d.vtog] = D.vendorOn[d.vtog] === false; mark(); return render(); }
+      if (d.vall !== undefined) { D.vendorOn = D.vendorOn || {}; vList().forEach(([k]) => { D.vendorOn[k] = d.vall === '1'; }); mark(); return render(); }
+      if (d.pstk) { const p = D.products[+d.pstk]; p.stock = p.stock === 0 ? null : 0; mark(); return render(); }
       if (d.act) return act(d.act);
     } catch (er) { toast(er.message, true); }
   });
