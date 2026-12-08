@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     const s = await L.getSite(); if (!s) return L.send(res, 503, { error: 'empty' });
     const p = (s.products || []).find((x) => x.id === String(b.pid || '')); if (!p || p.hidden) return L.send(res, 400, { error: 'produk' });
     const qty = Math.max(1, Math.min(10, parseInt(b.qty, 10) || 1));
-    if (typeof p.stock === 'number' && p.stock < qty) return L.send(res, 409, { error: 'stok' });
+    if (!L.avail(s, p) || (typeof p.stock === 'number' && p.stock < qty)) return L.send(res, 409, { error: 'stok' });
     const uniq = Math.max(0, Math.min(Number((s.payment || {}).kodeUnik) || 0, parseInt(b.uniq, 10) || 0));
     const d = new Date(), id = 'ZTO-' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
     const o = { id, ts: Date.now(), pid: p.id, prodName: p.name, cat: p.cat, days: p.days, qty, price: p.price, uniq, total: p.price * qty + uniq,

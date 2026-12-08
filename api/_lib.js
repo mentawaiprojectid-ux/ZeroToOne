@@ -64,13 +64,27 @@ function cl(v, key, d) {
   if (v && typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 80).forEach((k) => { if (/^[A-Za-z0-9_]{1,40}$/.test(k) && !BAD.test(k)) o[k] = cl(v[k], k, d + 1); }); return o; }
   return null;
 }
-const TOP = ['brand', 'contact', 'payment', 'show', 'stats', 'trust', 'testimoni', 'rules', 'reseller', 'faq', 'bot', 'templates', 'theme', 'social', 'cats', 'products', 'pricing'];
+const TOP = ['brand', 'contact', 'payment', 'show', 'stats', 'trust', 'testimoni', 'rules', 'reseller', 'faq', 'bot', 'templates', 'theme', 'social', 'cats', 'products', 'pricing', 'vendorOn'];
 exports.cleanSite = (s) => { const o = {}; TOP.forEach((k) => { if (s && s[k] !== undefined) o[k] = cl(s[k], k, 0); }); return o; };
-const PRIV = ['modal', 'vendor', 'rs', 'vip', 'auto', 'ovE'];
+const PRIV = ['modal', 'vendor', 'rs', 'vip', 'auto', 'ovE', 'group'];
+const vk = (v) => { const m = /[a-z0-9]+/.exec(String(v || '').toLowerCase()); return m ? m[0] : ''; };
+exports.vk = vk;
+exports.avail = (s, p) => p.stock !== 0 && !(vk(p.vendor) && (s.vendorOn || {})[vk(p.vendor)] === false);
 exports.publicSite = (s, recent) => {
-  const o = {}; TOP.forEach((k) => { if (k !== 'pricing' && s[k] !== undefined) o[k] = s[k]; });
-  o.products = (s.products || []).filter((p) => !p.hidden).map((p) => { const q = {}; Object.keys(p).forEach((k) => { if (!PRIV.includes(k) && k !== 'hidden') q[k] = p[k]; }); return q; });
-  o.rev = s.rev || 0; o.recent = recent || []; return o;
+  const o = {}; TOP.forEach((k) => { if (k !== 'pricing' && k !== 'vendorOn' && s[k] !== undefined) o[k] = s[k]; });
+  const vis = (s.products || []).filter((p) => !p.hidden), gm = new Map(), out = [];
+  vis.forEach((p) => { const g = String(p.group || ''); if (g) { if (!gm.has(g)) gm.set(g, []); gm.get(g).push(p); } });
+  const pub = (p, ok) => { const q = {}; Object.keys(p).forEach((k) => { if (!PRIV.includes(k) && k !== 'hidden') q[k] = p[k]; }); if (!ok) q.stock = 0; return q; };
+  const done = new Set();
+  vis.forEach((p) => {
+    const g = String(p.group || '');
+    if (!g) return out.push(pub(p, exports.avail(s, p)));
+    if (done.has(g)) return; done.add(g);
+    const L = gm.get(g), ok = L.filter((x) => exports.avail(s, x)), pool = ok.length ? ok : L;
+    const w = pool.reduce((a, b) => (Number(b.price) < Number(a.price) ? b : a));
+    out.push(pub(w, ok.length > 0));
+  });
+  o.products = out; o.rev = s.rev || 0; o.recent = recent || []; return o;
 };
 exports.mask = (n) => { n = String(n || '').trim(); if (!n) return 'Pelanggan'; const p = n.split(/\s+/)[0]; return p.length <= 2 ? p[0] + '***' : p[0] + '***' + p[p.length - 1]; };
 const FILL = ['brand', 'contact', 'payment', 'theme', 'show', 'social', 'trust', 'reseller', 'bot'], FILLA = ['stats', 'testimoni', 'rules', 'faq', 'templates'];
@@ -78,6 +92,7 @@ exports.fill = (s) => { if (!s) return s; let d; try { d = require('./_seed'); }
   FILL.forEach((k) => { if (!s[k] || typeof s[k] !== 'object' || !Object.keys(s[k]).length) s[k] = JSON.parse(JSON.stringify(d[k] || {})); });
   FILLA.forEach((k) => { if (!Array.isArray(s[k])) s[k] = JSON.parse(JSON.stringify(d[k] || [])); });
   if (!s.brand.name) s.brand = Object.assign({}, d.brand, s.brand, { name: d.brand.name });
+  if (!s.vendorOn || typeof s.vendorOn !== 'object' || Array.isArray(s.vendorOn)) s.vendorOn = { raflex: true, reborn: true };
   if (!s.pricing || !s.pricing.tiers) s.pricing = JSON.parse(JSON.stringify(d.pricing)); return s; };
 exports.getSite = async () => { const t = await exports.cmd('GET', 'zto:site'); return t ? exports.fill(JSON.parse(t)) : null; };
 exports.putSite = async (s) => { s.rev = (s.rev || 0) + 1; s.updatedAt = Date.now(); await exports.cmd('SET', 'zto:site', JSON.stringify(s)); return s; };
