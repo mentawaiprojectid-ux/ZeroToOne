@@ -1,4 +1,4 @@
-BOT TELEGRAM ZERO TO ONE (v4.6)
+BOT TELEGRAM ZERO TO ONE (v4.7)
 ===============================
 Isi: api/telegram.js dan api/_tg_faq.js. Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
 
@@ -33,6 +33,11 @@ AI GEMINI (OPSIONAL, UNTUK KALIMAT BEBAS)
 - Harga di tombol selalu dari toko; AI dilarang menulis harga, stok, atau rekening.
 - Tanpa GEMINI_API_KEY bot tetap jalan seperti biasa (tanpa AI).
 - Catatan: di tier gratis Google, isi chat dipakai Google untuk meningkatkan produknya.
+
+CEK AI BERJALAN ATAU TIDAK
+- Di bot kirim:  /cekai KODE   (KODE = nilai TELEGRAM_WEBHOOK_SECRET)
+  Hasil: "AI aktif" atau alasan gagal (key belum terbaca / ditolak Google / dll),
+  plus error terakhir saat pelanggan chat.
 
 UBAH ISI
 - Harga/stok/vendor: panel admin toko (bot ikut otomatis).
