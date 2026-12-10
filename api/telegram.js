@@ -60,8 +60,10 @@ const navKb = (s, back) => [[{ text: '⬅ Kembali', callback_data: back || 'm' }
 
 function vMenu(s, host, name) {
   const on = online();
-  return { text: 'Halo kak' + (name ? ' ' + esc(name) : '') + ' 👋\nSelamat datang di <b>Zero To One</b> 🧡\nAkun premium AI, editing, dan hiburan — resmi, jelas, bergaransi.\n\n' + (on ? '🟢 Admin sedang online.' : '🌙 Admin sedang offline, pesanan dibalas saat admin kembali.') + '\n🕒 Sen–Jum 12.00–22.00 · Sab 07.00–22.00 · Minggu libur\n⚡ Bot ini aktif 24 jam, harga dan stok selalu terbaru.\n\nPilih menu di bawah 👇', kb: menuKb(s, host) };
+  return { text: 'Halo kak' + (name ? ' ' + esc(name) : '') + ' 👋 Aku asisten <b>Zero To One</b> 🧡\nMau cari akun apa hari ini? Pilih di bawah, atau ketik langsung, misalnya <i>"netflix 1 bulan"</i>.\n\n' + (on ? '🟢 Admin online' : '🌙 Admin offline (dibalas saat buka)') + ' · bot aktif 24 jam', kb: menuKb(s, host) };
 }
+const grpKb = (s) => ({ inline_keyboard: [[{ text: '🤖 AI', callback_data: 'g:ai' }, { text: '🎨 Editing', callback_data: 'g:ed' }], [{ text: '🎬 Hiburan', callback_data: 'g:hb' }, { text: '🎓 Mahasiswa', callback_data: 'g:ms' }]] });
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 function vGroup(s, prods, g) {
   const G = GR[g]; if (!G) return null;
@@ -72,11 +74,11 @@ function vGroup(s, prods, g) {
 function line(p) { return esc(clean(p.name)) + ' — <b>' + rp(p.price) + '</b>'; }
 const stk = (p) => (typeof p.stock === 'number' ? ' (' + p.stock + ')' : '');
 const hint = '\n\n💬 Mau pilihan lain? Ketik saja, misalnya <i>"yang 1 bulan"</i>, <i>"private"</i>, atau <i>"di bawah 30rb"</i>.';
-function vProduct(s, prods, g, i, host) {
+function vProduct(s, prods, g, i, host, lead) {
   const G = GR[g], cn = G && G.cats[i]; if (!cn) return null;
   const x = pick(prods, cn, G.edu); if (!x) return null;
   const nm = (s.cats.find((k) => norm(k.name) === norm(cn)) || { name: cn }).name;
-  let t = '<b>' + esc(nm) + '</b>\n';
+  let t = (lead ? lead + '\n\n' : '') + '<b>' + esc(nm) + '</b>\n';
   const kb = [];
   if (!x.ok) t += '\n⛔ <b>Stok sedang kosong</b>. Tekan tombol tanya admin di bawah untuk dikabari saat tersedia.';
   else {
@@ -102,6 +104,7 @@ function vAll(s, prods, g, i, host) {
 const alias = { chatgpt: ['chatgpt', 'gpt'], gpt: ['gpt', 'chatgpt'] };
 const stem = (w) => w.replace(/(ing|e|s)$/, '');
 const toks = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+const CATSET = new Set(['canva', 'capcut', 'netflix', 'spotify', 'youtube', 'gpt', 'chatgpt', 'claude', 'gemini', 'flow', 'famhead', 'ai', 'chat']);
 const GEN = new Set(['premium', 'plan', 'pro', 'akun']);
 const CATW = /(canva|capcut|netflix|spotify|youtube|gpt|chatgpt|claude|gemini|flow|famhead)/;
 function parseQ(text) {
@@ -120,8 +123,8 @@ function search(prods, text, scope) {
   const tk = list.map((p) => new Set(toks(p.name + ' ' + p.cat).map(stem)));
   const vocab = new Set(); tk.forEach((st) => st.forEach((w) => vocab.add(w)));
   const used = []; q.words.forEach((w) => { if (w.length < 3 && !/^(go|ai)$/.test(w) && !/^\d/.test(w)) return; (alias[w] || [w]).forEach((a) => { if (vocab.has(stem(a)) && !used.includes(w)) used.push(w); }); });
-  const strong = used.filter((w) => !GEN.has(w));
-  if (!q.dur.length && !q.max && !q.mode && !strong.length) return null;
+  const strong = used.filter((w) => !GEN.has(w)), extra = strong.filter((w) => !CATSET.has(w));
+  if (!q.dur.length && !q.max && !q.mode && !extra.length) return null;
   if (!scope && !strong.length) return null;
   let r = list.map((p, i) => ({ p: Object.assign({}, p, { d: nd(p) }), t: tk[i] }));
   strong.forEach((w) => { r = r.filter((x) => (alias[w] || [w]).some((a) => x.t.has(stem(a)))); });
@@ -201,12 +204,32 @@ async function show(chat, mid, v) {
 }
 
 function byText(s, txt) {
-  const t = norm(txt), w = String(txt).toLowerCase().split(/[^a-z0-9]+/).filter((x) => x.length > 2);
-  const F = faqList(s); let best = -1, sc = 0;
-  F.forEach((f, i) => { const ks = String(f.k || '').toLowerCase().split(/\s+/).filter(Boolean); const n = ks.filter((k) => w.includes(k) || t.includes(norm(k)) && k.length > 3).length; if (n > sc) { sc = n; best = i; } });
+  const ws = new Set(toks(txt)), F = faqList(s), nb = FAQ0.length;
+  const score = (f) => String(f.k || '').toLowerCase().split(/\s+/).filter((k) => k.length > 2 && ws.has(k)).length;
+  let best = -1, sc = 0;
+  F.forEach((f, i) => { if (i >= nb) return; const n = score(f); if (n > sc) { sc = n; best = i; } });
+  if (sc) return best;
+  F.forEach((f, i) => { if (i < nb) return; const n = score(f); if (n > sc) { sc = n; best = i; } });
   return sc ? best : -1;
 }
-
+const CATMAP = [['famhead', 'famhead'], ['flow', 'flow'], ['gemini', 'gemini pro'], ['chatgpt', 'chatgpt'], ['gpt', 'chatgpt'], ['claude', 'claude'], ['canva', 'canva'], ['capcut', 'capcut'], ['cap cut', 'capcut'], ['netflix', 'netflix'], ['spotify', 'spotify'], ['youtube', 'youtube'], ['yt', 'youtube']];
+function catIntent(txt) {
+  const t = String(txt).toLowerCase(); let key = '';
+  for (const [w, k] of CATMAP) if (new RegExp('\\b' + w + '\\b').test(t)) { key = k; break; }
+  if (!key) return null;
+  for (const g of ['ai', 'ed', 'hb']) { const i = GR[g].cats.findIndex((c) => c.toLowerCase().includes(key)); if (i >= 0) return { g, i }; }
+  return null;
+}
+function smallTalk(s, txt, host) {
+  const t = String(txt).toLowerCase().trim();
+  if (/(bisa|boleh|mau|izin|permisi|numpang|ada)\s*(nanya|tanya)|^(nanya|tanya)\b/.test(t) && t.length < 40) return { text: pickOne(['Boleh banget kak 😊 Mau tanya soal apa?', 'Silakan kak 😊 Mau tanya apa nih?']) + '\n\nKetik saja produknya (misal <i>canva</i>) atau pertanyaannya ya.', kb: grpKb(s) };
+  if (/(terima ?kasih|makasih|thanks|thank you|thx|tengkyu|trims)/.test(t)) return { text: pickOne(['Sama-sama kak 🧡 Kalau butuh apa-apa, chat lagi ya.', 'Siap kak, sama-sama 🧡 Senang bisa bantu!']), kb: { inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm' }]] } };
+  if (/^(ok|oke|okey|okay|siap|sip|baik|baiklah|ya|iya|yup|mantap|noted)[\s!.]*$/.test(t)) return { text: pickOne(['Siap kak 🧡 Ada lagi yang bisa dibantu?', 'Oke kak 😊 Kalau mau lanjut, tinggal pilih di bawah.']), kb: grpKb(s) };
+  if (/(cek|lihat|ada|ready)?\s*(stok|stock|ready|tersedia)/.test(t) && !catIntent(t)) return { text: 'Stok dicek per produk ya kak, selalu terbaru 😊 Mau cek yang mana?', kb: grpKb(s) };
+  if (/(admin|cs).*(online|ada|buka)|masih buka|jam (buka|layanan)|^(online|buka)\b/.test(t)) return { text: online() ? '🟢 Admin sedang online kak. Mau langsung chat?' : '🌙 Admin sedang offline. Jam layanan: Sen–Jum 12.00–22.00, Sab 07.00–22.00, Minggu libur. Bot ini tetap bisa bantu 24 jam 😊', kb: { inline_keyboard: [[{ text: '💬 Chat Admin', url: wa(s, 'Halo Admin Zero To One, saya dari Telegram bot.') }], [{ text: '🏠 Menu', callback_data: 'm' }]] } };
+  if (/^(harga|price|pricelist|list|katalog)\b/.test(t) && t.length < 25) return { text: 'Mau lihat harga yang mana kak? 👇', kb: grpKb(s) };
+  return null;
+}
 // ---------- AI (Gemini) untuk kalimat bebas; hanya bila GEMINI_API_KEY diisi ----------
 const scrub = (t) => String(t).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[nomor]').replace(/https?:\/\/\S+/g, '[link]').slice(0, 300);
 async function aiReply(s, prods, text, ctx) {
@@ -231,7 +254,7 @@ async function aiReply(s, prods, text, ctx) {
   } catch (e) { return null; } finally { clearTimeout(to); }
 }
 
-const MENUKEYS = { menu: 'm', caraorder: 'o', tanyajawab: 'f', katalog: 'm', harga: 'm' };
+const MENUKEYS = { menu: 'm', caraorder: 'o', tanyajawab: 'f' };
 module.exports = async (req, res) => {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
   if (!TOKEN() || !SECRET()) return L.send(res, 503, { error: 'env' });
@@ -290,21 +313,22 @@ module.exports = async (req, res) => {
       return L.send(res, 200, { ok: true });
     }
     if (MENUKEYS[nt]) { await show(chat, 0, route(s, prods, MENUKEYS[nt], host, from.first_name)); return L.send(res, 200, { ok: true }); }
-    if (/^(halo|hai|hi|p|assalamualaikum|hallo|selamat (pagi|siang|sore|malam))\b/i.test(txt) && txt.length < 30) { await show(chat, 0, vMenu(s, host, from.first_name)); return L.send(res, 200, { ok: true }); }
+    if (/^(halo|hai|hi|hello|hallo|p|assalamualaikum|assalamu'?alaikum|selamat (pagi|siang|sore|malam)|permisi)\b/i.test(txt) && txt.length < 30) { await show(chat, 0, vMenu(s, host, from.first_name)); return L.send(res, 200, { ok: true }); }
 
-    // pertanyaan umum dulu bila berbentuk tanya, lalu pencarian produk, lalu FAQ
-    const isQ = /(beda|bedanya|apa itu|apakah|gimana|bagaimana|kenapa|\?)/i.test(txt);
-    let v = null;
-    if (isQ) { const i = byText(s, txt); if (i >= 0) v = vFaq(s, i); }
+    // urutan: obrolan ringan > pertanyaan beda/arti > pencarian filter > sebut produk > FAQ kata utuh > AI > fallback singkat
+    let v = smallTalk(s, txt, host);
+    const diffQ = /\b(beda|bedanya|perbedaan|perbedaannya|apa itu|artinya|arti|apakah|gimana|bagaimana|kenapa|maksudnya)\b|\?\s*$/i.test(txt) && /\b(beda|bedanya|perbedaan|perbedaannya|apa itu|artinya|arti|maksudnya|gimana|bagaimana|kenapa)\b/i.test(txt);
+    if (!v && diffQ) { const i = byText(s, txt); if (i >= 0) v = vFaq(s, i); }
     if (!v) {
       let scope = null;
       if (st.ctx && !CATW.test(txt.toLowerCase())) { const G = GR[st.ctx.g], cn = G && G.cats[st.ctx.i]; if (cn) scope = prods.filter((p) => norm(p.cat) === norm(cn)); }
       const r = search(prods, txt, scope);
       if (r) v = vResult(s, r, host);
     }
+    if (!v) { const ci = catIntent(txt); if (ci) { const ask = /\b(ada|ready|tersedia|punya|jual)\b/i.test(txt); v = vProduct(s, prods, ci.g, ci.i, host, ask ? pickOne(['Ada kak 😊 Ini pilihannya 👇', 'Ada dong kak 🧡 Cek ya 👇']) : pickOne(['Siap kak, ini pilihannya 👇', 'Oke kak, ini yang tersedia 👇'])); if (v && v.ctx) await setSt(chat, Object.assign({}, st, { ctx: v.ctx })); } }
     if (!v) { const i = byText(s, txt); if (i >= 0) v = vFaq(s, i); }
     if (!v && txt.length >= 3 && txt.length <= 300 && !/^\//.test(txt)) { const G0 = st.ctx && GR[st.ctx.g]; v = await aiReply(s, prods, txt, G0 ? G0.cats[st.ctx.i] : ''); }
-    if (!v) { v = vMenu(s, host, from.first_name); v.text = 'Maaf kak, aku belum paham pertanyaannya 🙏 Coba ketik produk dan durasinya (misalnya <i>"canva 1 bulan"</i>), pilih lewat tombol, atau langsung chat admin.\n\n' + v.text; }
+    if (!v) v = { text: pickOne(['Hmm, aku belum nangkep maksudnya kak 🙏', 'Maaf kak, aku kurang paham 🙏']) + '\nCoba ketik nama produk + durasi (contoh: <i>canva 1 bulan</i>), atau pilih di bawah. Kalau butuh dibantu orang, langsung chat admin ya.', kb: { inline_keyboard: grpKb(s).inline_keyboard.concat([[{ text: '💬 Chat Admin', url: wa(s, 'Halo Admin Zero To One, saya dari Telegram bot.') }]]) } };
     await show(chat, 0, v);
   } catch (e) { /* selalu 200 agar Telegram tidak mengulang kiriman */ }
   L.send(res, 200, { ok: true });
