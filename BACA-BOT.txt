@@ -1,21 +1,42 @@
-BOT TELEGRAM ZERO TO ONE
-========================
-Isi: api/telegram.js dan api/_tg_faq.js (Tanya Jawab). Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
+BOT TELEGRAM ZERO TO ONE (v4.5)
+===============================
+Isi: api/telegram.js dan api/_tg_faq.js. Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
 
 PASANG (sekali saja)
-1) Vercel > project zerotoone-store > Settings > Environment Variables, tambahkan:
+1) Vercel > project zerotoone-store > Settings > Environment Variables:
    TELEGRAM_BOT_TOKEN        = token dari BotFather
-   TELEGRAM_WEBHOOK_SECRET   = kode rahasia buatanmu sendiri (huruf/angka saja, minimal 20 karakter)
-2) Upload isi zip ini ke GitHub (folder api tetap huruf kecil), tunggu deploy selesai, lalu Redeploy.
+   TELEGRAM_WEBHOOK_SECRET   = kode rahasia (huruf/angka saja, minimal 20 karakter)
+2) Upload isi zip ini ke GitHub (folder api tetap huruf kecil), lalu Redeploy.
 3) Buka sekali di browser (ganti KODE dengan nilai TELEGRAM_WEBHOOK_SECRET):
    https://zerotoone-store.vercel.app/api/telegram?setup=KODE
-   Hasil yang benar: {"webhook":true,"commands":true,"description":true,...}
+   Hasil benar: {"webhook":true,"commands":true,"description":true,...}
 4) Buka bot di Telegram, kirim /start.
 
+TERIMA NOTIFIKASI PESANAN DI TELEGRAM PRIBADI
+- Dari akun Telegram-mu, buka bot dan kirim:  /daftar KODE
+  (KODE = nilai TELEGRAM_WEBHOOK_SECRET). Setelah itu tiap pesanan baru dari bot dikirim ke chat-mu.
+  Hapus pesan /daftar itu setelahnya. Ganti akun penerima: kirim /daftar KODE dari akun lain.
+
+ALUR PELANGGAN
+- Menu > kelompok > produk: tombol Rekomendasi dan Termurah. Pilihan lain: pelanggan mengetik ("yang 1 bulan", "private", "di bawah 30rb").
+- Tombol Pesan > bot minta nama dan nomor WA (email untuk produk Akun Pembeli / Invite Email) > invoice + QRIS + rekening.
+- Tombol "Konfirmasi ke Admin" membuka WhatsApp dengan pesan terisi (no. pesanan, produk, harga, nama, WA).
+- Pesanan tercatat di panel admin > Pesanan (status menunggu). Stok berkurang saat kamu tandai selesai.
+- Pelanggan bisa membatalkan dengan /batal.
+
+AI GEMINI (OPSIONAL, UNTUK KALIMAT BEBAS)
+- Buat API key di Google AI Studio (aistudio.google.com), lalu di Vercel tambahkan:
+  GEMINI_API_KEY = key tersebut
+  (opsional) GEMINI_MODEL = gemini-2.5-flash-lite   |   GEMINI_DAILY_CAP = 300 (batas jawaban AI per hari)
+- Redeploy. AI hanya menjawab pesan yang tidak cocok dengan tombol/pencarian/FAQ.
+- Email, nomor telepon, dan link dihapus dari pesan sebelum dikirim ke AI. Nama/WA/email pesanan TIDAK pernah dikirim ke AI.
+- Harga di tombol selalu dari toko; AI dilarang menulis harga, stok, atau rekening.
+- Tanpa GEMINI_API_KEY bot tetap jalan seperti biasa (tanpa AI).
+- Catatan: di tier gratis Google, isi chat dipakai Google untuk meningkatkan produknya.
+
 UBAH ISI
-- Harga/stok/vendor: lewat panel admin toko (bot ikut otomatis).
-- Tanya Jawab tambahan: panel admin > FAQ (otomatis muncul di bot).
-- Teks Tanya Jawab bawaan: api/_tg_faq.js.
+- Harga/stok/vendor: panel admin toko (bot ikut otomatis).
+- Tanya Jawab tambahan: panel admin > FAQ. Teks bawaan: api/_tg_faq.js.
 
 KEAMANAN
-- Jangan bagikan token. Jika bocor: BotFather > /revoke, lalu ganti nilai TELEGRAM_BOT_TOKEN di Vercel dan Redeploy.
+- Jangan bagikan token. Jika bocor: BotFather > /revoke, ganti TELEGRAM_BOT_TOKEN di Vercel, lalu Redeploy.
