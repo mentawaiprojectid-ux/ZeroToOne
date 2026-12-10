@@ -47,7 +47,7 @@
     const V = D.vendorOn || (D.vendorOn = {}), L = vList();
     return '<div class="box glass"><h3>Vendor aktif</h3><p class="sub" style="margin:0 0 10px">Vendor OFF = semua produknya tampil <b>Stok kosong</b> di toko. Produk yang sama dari dua vendor otomatis menampilkan harga termurah dari vendor yang ON.</p><div class="row2">' +
       L.map(([k, n]) => '<button class="btn sm ' + (V[k] === false ? '' : 'pri') + '" data-vtog="' + k + '">' + esc(n) + ': ' + (V[k] === false ? 'OFF' : 'ON') + '</button>').join('') +
-      '</div><div class="row2" style="margin-top:8px"><button class="btn sm" data-vall="1">ON semua</button><button class="btn sm" data-vall="0">OFF semua</button></div></div>';
+      '</div><div class="row2" style="margin-top:8px"><button class="btn sm" data-vall="1">ON semua</button><button class="btn sm" data-vall="0">OFF semua</button></div><h3 style="margin-top:14px">Isi semua stok</h3><p class="sub" style="margin:0 0 10px">Mengisi stok semua produk ke angka yang kamu tulis. Harga, nama, dan pengaturan lain tidak berubah. Isi 0 untuk mengosongkan semua.</p><div class="row2"><input class="inp" id="fillN" type="number" min="0" max="9999" value="20" inputmode="numeric" style="max-width:110px"><button class="btn sm pri" data-fillall="1">Isi semua stok</button></div></div>';
   }
   function tProduk() {
     const q = fq.toLowerCase(), rows = D.products.map((p, i) => [p, i]).filter(([p]) => (!fc || p.cat === fc) && (!q || (p.cat + ' ' + p.name + ' ' + (p.vendor || '')).toLowerCase().includes(q)));
@@ -146,7 +146,7 @@
     if (!j || !Array.isArray(j.products) || !Array.isArray(j.cats)) throw new Error('Bukan file katalog yang valid');
     const isSeed = (id) => /^(p\d{2,3}|n\d{1,2}|v\d{3})$/.test(id), old = new Map(D.products.map((p) => [p.id, p]));
     const keep = D.products.filter((p) => !isSeed(p.id)); let up = 0, add = 0;
-    const seeded = j.products.map((n) => { const o = old.get(n.id); if (o) { up++; return Object.assign({}, n, { stock: o.stock == null ? null : o.stock }); } add++; return Object.assign({}, n, { stock: null }); });
+    const seeded = j.products.map((n) => { const o = old.get(n.id); if (o) { up++; return Object.assign({}, n, { stock: typeof n.stock === 'number' ? n.stock : (o.stock == null ? null : o.stock) }); } add++; return Object.assign({}, n, { stock: typeof n.stock === 'number' ? n.stock : null }); });
     const del = D.products.filter((p) => isSeed(p.id) && !j.products.some((n) => n.id === p.id)).length;
     if (!confirm('Perbarui katalog?\n' + up + ' produk diperbarui, ' + add + ' ditambah, ' + del + ' dihapus, ' + keep.length + ' produk buatanmu dipertahankan. Rumus harga ikut diperbarui.')) return;
     const notes = confirm('Ganti juga SNK per kategori dengan yang baru?\nOK = ganti, Batal = pertahankan SNK milikmu.');
@@ -176,6 +176,7 @@
       if (d.od) { if (t.dataset.arm !== '1') { t.dataset.arm = '1'; t.textContent = 'Yakin?'; return; } await call('order-del', { id: d.od }); return act('orders'); }
       if (d.vtog) { D.vendorOn = D.vendorOn || {}; D.vendorOn[d.vtog] = D.vendorOn[d.vtog] === false; mark(); return render(); }
       if (d.vall !== undefined) { D.vendorOn = D.vendorOn || {}; vList().forEach(([k]) => { D.vendorOn[k] = d.vall === '1'; }); mark(); return render(); }
+      if (d.fillall) { const n = Math.floor(Number(($('#fillN') || {}).value)); if (!(n >= 0 && n <= 9999)) return toast('Isi angka stok 0–9999', true); if (!confirm('Set stok SEMUA ' + D.products.length + ' produk menjadi ' + n + '?')) return; D.products.forEach((p) => { p.stock = n; }); mark(); render(); return toast('Stok semua produk = ' + n + '. Tekan Simpan.'); }
       if (d.pstk) { const p = D.products[+d.pstk]; p.stock = p.stock === 0 ? null : 0; mark(); return render(); }
       if (d.act) return act(d.act);
     } catch (er) { toast(er.message, true); }
