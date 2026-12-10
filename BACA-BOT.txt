@@ -1,4 +1,4 @@
-BOT TELEGRAM ZERO TO ONE (v4.5)
+BOT TELEGRAM ZERO TO ONE (v4.6)
 ===============================
 Isi: api/telegram.js dan api/_tg_faq.js. Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
 
