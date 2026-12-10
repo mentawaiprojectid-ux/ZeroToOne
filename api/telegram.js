@@ -75,14 +75,15 @@ function vProduct(s, prods, g, i, host) {
   const x = pick(prods, cn, G.edu); if (!x) return null;
   const nm = (s.cats.find((k) => norm(k.name) === norm(cn)) || { name: cn }).name;
   let t = '<b>' + esc(nm) + '</b>\n';
-  if (!x.ok) t += '\n⛔ <b>Stok kosong</b> untuk saat ini. Tekan tombol tanya admin di bawah untuk dikabari saat tersedia.\n';
+  const on = x.all.filter((p) => !p.out), nOut = x.all.length - on.length;
+  if (!x.ok) t += '\n⛔ <b>Stok sedang kosong</b>. Tekan tombol tanya admin di bawah untuk dikabari saat tersedia.';
   else {
-    t += '\n⭐ <b>Rekomendasi</b> (' + dd(x.rec.d) + ')\n' + line(x.rec) + '\n' + esc(x.rec.note || '') + '\n';
-    if (x.cheap.id !== x.rec.id) t += '\n💸 <b>Paling terjangkau</b> (' + dd(x.cheap.d) + ')\n' + line(x.cheap) + '\n' + esc(x.cheap.note || '') + '\n';
+    t += '⭐ rekomendasi · 💸 termurah · (angka) = sisa stok\n\n';
+    t += on.map((p) => (p.id === x.rec.id ? '⭐ ' : p.id === x.cheap.id ? '💸 ' : '• ') + line(p) + (typeof p.stock === 'number' ? ' (' + p.stock + ')' : '')).join('\n');
+    t += '\n\n' + (nOut ? 'Selebihnya stok kosong.' : 'Semua varian tersedia ✅');
   }
-  t += '\n📋 <b>Semua pilihan</b>\n' + x.all.map((p) => '• ' + (p.out ? '⛔ ' : '') + line(p).replace('</b>', '</b>' + (p.out ? ' (stok kosong)' : ''))).join('\n');
   if (t.length > 3800) t = t.slice(0, 3800).replace(/\n[^\n]*$/, '') + '\n…lihat lengkap di katalog.';
-  t += '\n\nHarga bisa berubah, stok dikonfirmasi admin sebelum bayar.';
+  t += '\n<i>Stok dikonfirmasi admin sebelum bayar.</i>';
   const kb = [];
   if (x.ok) {
     kb.push([{ text: '🛒 Pesan Rekomendasi · ' + rp(x.rec.price), url: wa(s, 'Halo Zero To One, saya mau pesan:\n• ' + clean(x.rec.name) + '\n• Harga: ' + rp(x.rec.price) + '\n(dari Telegram bot)') }]);
