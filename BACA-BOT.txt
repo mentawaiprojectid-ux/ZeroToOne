@@ -1,0 +1,21 @@
+BOT TELEGRAM ZERO TO ONE
+========================
+Isi: api/telegram.js dan api/_tg_faq.js (Tanya Jawab). Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
+
+PASANG (sekali saja)
+1) Vercel > project zerotoone-store > Settings > Environment Variables, tambahkan:
+   TELEGRAM_BOT_TOKEN        = token dari BotFather
+   TELEGRAM_WEBHOOK_SECRET   = kode rahasia buatanmu sendiri (huruf/angka saja, minimal 20 karakter)
+2) Upload isi zip ini ke GitHub (folder api tetap huruf kecil), tunggu deploy selesai, lalu Redeploy.
+3) Buka sekali di browser (ganti KODE dengan nilai TELEGRAM_WEBHOOK_SECRET):
+   https://zerotoone-store.vercel.app/api/telegram?setup=KODE
+   Hasil yang benar: {"webhook":true,"commands":true,"description":true,...}
+4) Buka bot di Telegram, kirim /start.
+
+UBAH ISI
+- Harga/stok/vendor: lewat panel admin toko (bot ikut otomatis).
+- Tanya Jawab tambahan: panel admin > FAQ (otomatis muncul di bot).
+- Teks Tanya Jawab bawaan: api/_tg_faq.js.
+
+KEAMANAN
+- Jangan bagikan token. Jika bocor: BotFather > /revoke, lalu ganti nilai TELEGRAM_BOT_TOKEN di Vercel dan Redeploy.
