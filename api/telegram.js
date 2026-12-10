@@ -226,12 +226,25 @@ function smallTalk(s, txt, host) {
   if (/(terima ?kasih|makasih|thanks|thank you|thx|tengkyu|trims)/.test(t)) return { text: pickOne(['Sama-sama kak 🧡 Kalau butuh apa-apa, chat lagi ya.', 'Siap kak, sama-sama 🧡 Senang bisa bantu!']), kb: { inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm' }]] } };
   if (/^(ok|oke|okey|okay|siap|sip|baik|baiklah|ya|iya|yup|mantap|noted)[\s!.]*$/.test(t)) return { text: pickOne(['Siap kak 🧡 Ada lagi yang bisa dibantu?', 'Oke kak 😊 Kalau mau lanjut, tinggal pilih di bawah.']), kb: grpKb(s) };
   if (/(cek|lihat|ada|ready)?\s*(stok|stock|ready|tersedia)/.test(t) && !catIntent(t)) return { text: 'Stok dicek per produk ya kak, selalu terbaru 😊 Mau cek yang mana?', kb: grpKb(s) };
+  if (/\b(semua|seluruh|semuanya)\b.*\b(produk|barang|akun|ready|ada|tersedia)\b/.test(t) && !catIntent(t)) { const prods = L.publicSite(s, []).products; const rows = Object.keys(GR).filter((g) => g !== 'ms').map((g) => GR[g].ico + ' <b>' + GR[g].t + '</b>: ' + GR[g].cats.map((c) => { const x = pick(prods, c, 0); return (x ? (x.ok ? x.all.filter((p) => !p.out).length : 0) : 0) ? esc(c.split(' ')[0] === 'AI' ? c : c.replace(/ (6\.1|Pro 4\.0.*|Premium|Pro|AI|Inc.*)$/i, '')) + ' (' + x.all.filter((p) => !p.out).length + ')' : null; }).filter(Boolean).join(', ')); return { text: 'Ada kak 😊 Ini yang tersedia sekarang (angka = jumlah varian):\n\n' + rows.join('\n') + '\n\nMau lihat yang mana? 👇', kb: grpKb(s) }; }
   if (/(admin|cs).*(online|ada|buka)|masih buka|jam (buka|layanan)|^(online|buka)\b/.test(t)) return { text: online() ? '🟢 Admin sedang online kak. Mau langsung chat?' : '🌙 Admin sedang offline. Jam layanan: Sen–Jum 12.00–22.00, Sab 07.00–22.00, Minggu libur. Bot ini tetap bisa bantu 24 jam 😊', kb: { inline_keyboard: [[{ text: '💬 Chat Admin', url: wa(s, 'Halo Admin Zero To One, saya dari Telegram bot.') }], [{ text: '🏠 Menu', callback_data: 'm' }]] } };
   if (/^(harga|price|pricelist|list|katalog)\b/.test(t) && t.length < 25) return { text: 'Mau lihat harga yang mana kak? 👇', kb: grpKb(s) };
   return null;
 }
 // ---------- AI (Gemini) untuk kalimat bebas; hanya bila GEMINI_API_KEY diisi ----------
 const scrub = (t) => String(t).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[nomor]').replace(/https?:\/\/\S+/g, '[link]').slice(0, 300);
+async function aiNote(m) { try { await L.cmd('SET', 'tg:aierr', m, 'EX', 86400); } catch (e) { /* abaikan */ } }
+async function aiCheck() {
+  const key = process.env.GEMINI_API_KEY; if (!key) return '❌ GEMINI_API_KEY belum terbaca. Tambahkan di Vercel > Environment Variables, lalu Redeploy.';
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: siap' }] }], generationConfig: { maxOutputTokens: 20 } }) });
+    const j = await r.json();
+    if (j.error) return '❌ Key terbaca, tapi Gemini menolak (HTTP ' + r.status + '): ' + esc(String(j.error.message || j.error.status).slice(0, 220)) + '\nModel: ' + esc(model);
+    const t = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
+    return '✅ AI aktif. Model ' + esc(model) + ' membalas: ' + esc(String(t || '(kosong)').slice(0, 60));
+  } catch (e) { return '❌ Tidak bisa menghubungi Gemini: ' + esc(String(e && e.message).slice(0, 150)); }
+}
 async function aiReply(s, prods, text, ctx) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
   const clean0 = scrub(text); if (clean0.replace(/[^\w]/g, '').length < 3) return null;
@@ -246,12 +259,12 @@ async function aiReply(s, prods, text, ctx) {
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
   try {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite') + ':generateContent', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: clean0 }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 400, responseMimeType: 'application/json' } }) });
-    const j = await r.json(); const raw = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
+    const j = await r.json(); if (j && j.error) { await aiNote('HTTP ' + r.status + ': ' + String(j.error.message || j.error.status || '').slice(0, 200)); return null; } const raw = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
     const o = JSON.parse(String(raw || '').replace(/^```json|```$/g, '')); const reply = String(o.reply || '').trim().slice(0, 700); if (!reply) return null;
     const ids = (Array.isArray(o.ids) ? o.ids : []).map(String).filter((id) => prods.some((p) => p.id === id && p.stock !== 0)).slice(0, 3);
     const kb = ids.map((id) => { const p = prods.find((x) => x.id === id); return [{ text: '🛒 ' + short(p.name) + ' · ' + rp(p.price), callback_data: 'b:' + id }]; });
     return { text: esc(reply), kb: { inline_keyboard: kb.concat(navKb(s, 'm')) } };
-  } catch (e) { return null; } finally { clearTimeout(to); }
+  } catch (e) { await aiNote('Gagal: ' + String(e && e.message).slice(0, 150)); return null; } finally { clearTimeout(to); }
 }
 
 const MENUKEYS = { menu: 'm', caraorder: 'o', tanyajawab: 'f' };
@@ -295,6 +308,12 @@ module.exports = async (req, res) => {
       const ok = eq(txt.replace(/^\/daftar\s*/i, ''), SECRET());
       if (ok) await L.cmd('SET', 'tg:owner', String(chat));
       await tg('sendMessage', { chat_id: chat, text: ok ? '✅ Terdaftar. Pesanan baru dari bot akan dikirim ke chat ini. Hapus pesan /daftar tadi agar kodenya tidak terlihat.' : 'Kode salah.' });
+      return L.send(res, 200, { ok: true });
+    }
+    if (/^\/cekai\b/i.test(txt)) {
+      if (!eq(txt.replace(/^\/cekai\s*/i, ''), SECRET())) { await tg('sendMessage', { chat_id: chat, text: 'Format: /cekai KODE' }); return L.send(res, 200, { ok: true }); }
+      let last = ''; try { last = (await L.cmd('GET', 'tg:aierr')) || ''; } catch (e) { /* abaikan */ }
+      await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: (await aiCheck()) + (last ? '\n\nError terakhir saat pelanggan chat: ' + esc(last) : '') });
       return L.send(res, 200, { ok: true });
     }
     if (/^\/batal\b/i.test(txt) || /^(batal|cancel)$/i.test(txt)) { await setSt(chat, { ctx: st.ctx }); await show(chat, 0, { text: 'Oke kak, dibatalkan 🙏', kb: { inline_keyboard: navKb(s, 'm') } }); return L.send(res, 200, { ok: true }); }
