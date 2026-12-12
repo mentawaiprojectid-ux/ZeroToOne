@@ -1,4 +1,4 @@
-BOT TELEGRAM ZERO TO ONE (v4.7)
+BOT TELEGRAM ZERO TO ONE (v4.8)
 ===============================
 Isi: api/telegram.js dan api/_tg_faq.js. Harga, stok, vendor ON/OFF, dan produk kembar dibaca langsung dari toko.
 
@@ -27,7 +27,7 @@ ALUR PELANGGAN
 AI GEMINI (OPSIONAL, UNTUK KALIMAT BEBAS)
 - Buat API key di Google AI Studio (aistudio.google.com), lalu di Vercel tambahkan:
   GEMINI_API_KEY = key tersebut
-  (opsional) GEMINI_MODEL = gemini-2.5-flash-lite   |   GEMINI_DAILY_CAP = 300 (batas jawaban AI per hari)
+  (opsional) GEMINI_MODEL = gemini-3.5-flash-lite   |   GEMINI_DAILY_CAP = 300 (batas jawaban AI per hari)
 - Redeploy. AI hanya menjawab pesan yang tidak cocok dengan tombol/pencarian/FAQ.
 - Email, nomor telepon, dan link dihapus dari pesan sebelum dikirim ke AI. Nama/WA/email pesanan TIDAK pernah dikirim ke AI.
 - Harga di tombol selalu dari toko; AI dilarang menulis harga, stok, atau rekening.

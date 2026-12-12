@@ -1,0 +1,15 @@
+SAMBUNGAN KALKULATOR <-> TOKO (v4.9)
+
+1. Di Vercel (project toko) tambahkan Environment Variable:
+   SYNC_KEY  = kunci rahasia (minimal 24 karakter, dari Claude di chat)
+   (opsional) SYNC_ORIGIN = alamat kalkulator, isi awal https://ztocalculator.vercel.app
+2. Upload zip ini ke GitHub, tunggu deploy, lalu Redeploy.
+3. Di kalkulator: Pengaturan > Sambungan Toko. Tempel kunci yang sama, tekan Tes sambungan.
+4. Kirim produk ke toko: pratinjau dulu, lalu Terapkan.
+
+Aturan sinkron:
+- Produk dicocokkan lewat id kalkulator; produk lama toko (v001-v100) dicocokkan sekali lewat nama persis, setelah itu aman walau nama diubah.
+- Stok, status sembunyi, dan kode grup di toko tidak ditimpa.
+- Produk yang dihapus dari kalkulator hanya DISEMBUNYIKAN di toko (bisa tampil lagi bila muncul lagi). Produk buatan sendiri di toko (tidak pernah disinkron) tidak disentuh.
+- Daftar kalkulator yang jauh lebih sedikit dari toko ditolak agar katalog tidak terhapus.
+- Kunci salah 10x per jam memblokir sementara.
