@@ -66,7 +66,7 @@ function cl(v, key, d) {
 }
 const TOP = ['brand', 'contact', 'payment', 'show', 'stats', 'trust', 'testimoni', 'rules', 'reseller', 'faq', 'bot', 'templates', 'theme', 'social', 'cats', 'products', 'pricing', 'vendorOn'];
 exports.cleanSite = (s) => { const o = {}; TOP.forEach((k) => { if (s && s[k] !== undefined) o[k] = cl(s[k], k, 0); }); return o; };
-const PRIV = ['modal', 'vendor', 'rs', 'vip', 'auto', 'ovE', 'group'];
+const PRIV = ['modal', 'vendor', 'rs', 'vip', 'auto', 'ovE', 'group', 'cid', 'src', 'gone'];
 const vk = (v) => { const m = /[a-z0-9]+/.exec(String(v || '').toLowerCase()); return m ? m[0] : ''; };
 exports.vk = vk;
 exports.avail = (s, p) => p.stock !== 0 && !(vk(p.vendor) && (s.vendorOn || {})[vk(p.vendor)] === false);

@@ -233,16 +233,24 @@ function smallTalk(s, txt, host) {
 }
 // ---------- AI (Gemini) untuk kalimat bebas; hanya bila GEMINI_API_KEY diisi ----------
 const scrub = (t) => String(t).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[nomor]').replace(/https?:\/\/\S+/g, '[link]').slice(0, 300);
+const MODELS = () => [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'].filter((m, i, a) => m && a.indexOf(m) === i);
+async function gem(key, body, signal) {
+  let last = null;
+  for (const m of MODELS()) {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) });
+    const j = await r.json(); j.__model = m; j.__status = r.status; last = j;
+    if (!(j && j.error && (r.status === 404 || /no longer available|not found|not supported/i.test(String(j.error.message))))) return j;
+  }
+  return last;
+}
 async function aiNote(m) { try { await L.cmd('SET', 'tg:aierr', m, 'EX', 86400); } catch (e) { /* abaikan */ } }
 async function aiCheck() {
   const key = process.env.GEMINI_API_KEY; if (!key) return '❌ GEMINI_API_KEY belum terbaca. Tambahkan di Vercel > Environment Variables, lalu Redeploy.';
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: siap' }] }], generationConfig: { maxOutputTokens: 20 } }) });
-    const j = await r.json();
-    if (j.error) return '❌ Key terbaca, tapi Gemini menolak (HTTP ' + r.status + '): ' + esc(String(j.error.message || j.error.status).slice(0, 220)) + '\nModel: ' + esc(model);
-    const t = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
-    return '✅ AI aktif. Model ' + esc(model) + ' membalas: ' + esc(String(t || '(kosong)').slice(0, 60));
+    const j = await gem(key, { contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: siap' }] }], generationConfig: { maxOutputTokens: 200 } });
+    if (j.error) return '❌ Key terbaca, tapi Gemini menolak (HTTP ' + j.__status + '): ' + esc(String(j.error.message || j.error.status).slice(0, 220)) + '\nModel terakhir dicoba: ' + esc(j.__model);
+    const t = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join('');
+    return '✅ AI aktif. Model ' + esc(j.__model) + ' membalas: ' + esc(String(t || '(kosong)').slice(0, 60));
   } catch (e) { return '❌ Tidak bisa menghubungi Gemini: ' + esc(String(e && e.message).slice(0, 150)); }
 }
 async function aiReply(s, prods, text, ctx) {
@@ -258,8 +266,9 @@ async function aiReply(s, prods, text, ctx) {
     'Balas HANYA JSON: {"reply":"teks","ids":["id produk dari katalog, maksimal 3, boleh kosong"]}.\nKATALOG (id|nama|harga|durasi):\n' + list + (ctx ? '\nPelanggan sedang melihat kategori: ' + ctx : '');
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite') + ':generateContent', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: clean0 }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 400, responseMimeType: 'application/json' } }) });
-    const j = await r.json(); if (j && j.error) { await aiNote('HTTP ' + r.status + ': ' + String(j.error.message || j.error.status || '').slice(0, 200)); return null; } const raw = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0].text;
+    const j = await gem(key, { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: clean0 }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 1000, responseMimeType: 'application/json' } }, ac.signal);
+    if (j && j.error) { await aiNote('HTTP ' + j.__status + ': ' + String(j.error.message || j.error.status || '').slice(0, 200)); return null; }
+    const raw = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map((p) => p.text || '').join('');
     const o = JSON.parse(String(raw || '').replace(/^```json|```$/g, '')); const reply = String(o.reply || '').trim().slice(0, 700); if (!reply) return null;
     const ids = (Array.isArray(o.ids) ? o.ids : []).map(String).filter((id) => prods.some((p) => p.id === id && p.stock !== 0)).slice(0, 3);
     const kb = ids.map((id) => { const p = prods.find((x) => x.id === id); return [{ text: '🛒 ' + short(p.name) + ' · ' + rp(p.price), callback_data: 'b:' + id }]; });
