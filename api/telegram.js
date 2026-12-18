@@ -55,6 +55,7 @@ const menuKb = (s, host) => ({ inline_keyboard: [
   [{ text: '🎬 Hiburan', callback_data: 'g:hb' }, { text: '🎓 Mahasiswa', callback_data: 'g:ms' }],
   [{ text: '❓ Tanya Jawab', callback_data: 'f' }, { text: '🛒 Cara Order', callback_data: 'o' }],
   [{ text: '💬 Chat Admin', url: wa(s, 'Halo Admin Zero To One, saya dari Telegram bot.') }, { text: '🌐 Katalog', url: storeUrl(s, host) }],
+  [{ text: '🤝 Reseller', callback_data: 'rs' }],
 ] });
 const navKb = (s, back) => [[{ text: '⬅ Kembali', callback_data: back || 'm' }, { text: '🏠 Menu', callback_data: 'm' }]];
 
@@ -174,7 +175,8 @@ async function createOrder(chat, s, st, from, host) {
   const msg = 'Halo Admin Zero To One, saya mau konfirmasi pembayaran.\nNo. Pesanan: ' + id + '\nProduk: ' + clean(p.name) + '\nHarga: ' + rp(p.price) + '\nNama: ' + o.nama + '\nWA: ' + o.wa + (o.email ? '\nEmail: ' + o.email : '') + '\n(via Telegram bot, bukti transfer saya lampirkan)';
   if (pay.qrisImage && !/^https?:/.test(pay.qrisImage)) await tg('sendPhoto', { chat_id: chat, photo: 'https://' + host + '/' + String(pay.qrisImage).replace(/^\/+/, ''), caption: 'QRIS ' + (pay.qrisName || 'Zero To One') });
   await show(chat, 0, { text: '🧾 <b>Invoice</b> #' + id + '\n\n<b>Produk</b>\n' + esc(clean(p.name)) + '\n<b>Total bayar: ' + rp(p.price) + '</b>\n\n<b>Pemesan</b>: ' + esc(o.nama) + ' · ' + esc(o.wa) + (o.email ? '\n<b>Email</b>: ' + esc(o.email) : '') + '\n\n💳 <b>Cara bayar</b>\n• QRIS (gambar di atas)\n' + ac + (pay.holder ? '\na.n. <b>' + esc(pay.holder) + '</b>' : '') + '\n\n✅ Setelah membayar, tekan <b>Konfirmasi ke Admin</b> di bawah dan kirim <b>bukti transfer</b> ke admin utama di WhatsApp. Pesanan diproses setelah bukti diterima.', kb: { inline_keyboard: [[{ text: '✅ Konfirmasi ke Admin (WhatsApp)', url: wa(s, msg) }], [{ text: '💬 Tanya admin', url: wa(s, 'Halo Admin, saya mau tanya pesanan ' + id) }], [{ text: '🏠 Menu', callback_data: 'm' }]] } });
-  try { const ow = await L.cmd('GET', 'tg:owner'); if (ow) await tg('sendMessage', { chat_id: ow, parse_mode: 'HTML', text: '🛒 <b>Pesanan baru (Telegram)</b> #' + id + '\n' + esc(clean(p.name)) + '\n' + rp(p.price) + '\nNama: ' + esc(o.nama) + '\nWA: ' + esc(o.wa) + (o.email ? '\nEmail: ' + esc(o.email) : '') + '\nTG: ' + esc(tgn) + '\nStatus: menunggu bayar. Lihat di panel admin › Pesanan.' }); } catch (e) { /* abaikan */ }
+  try { const ow = await L.cmd('GET', 'tg:owner'); if (ow) await tg('sendMessage', { chat_id: ow, parse_mode: 'HTML', text: '🛒 <b>Pesanan baru (Telegram)</b> #' + id + '\n' + esc(clean(p.name)) + '\n' + rp(p.price) + '\nNama: ' + esc(o.nama) + '\nWA: ' + esc(o.wa) + (o.email ? '\nEmail: ' + esc(o.email) : '') + '\nTG: ' + esc(tgn) + '\nStatus: menunggu bayar. Setelah bayar masuk, tekan Selesai.', reply_markup: { inline_keyboard: [[{ text: '✅ Selesai', callback_data: 'ao:s:' + id }, { text: '❌ Batal', callback_data: 'ao:b:' + id }]] } }); } catch (e) { /* abaikan */ }
+  try { await require('./_tgx').markBought(chat); } catch (e) { /* abaikan */ }
 }
 function normWa(t) { let d = String(t).replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return /^62\d{8,13}$/.test(d) ? d : ''; }
 
@@ -276,6 +278,8 @@ async function aiReply(s, prods, text, ctx) {
   } catch (e) { await aiNote('Gagal: ' + String(e && e.message).slice(0, 150)); return null; } finally { clearTimeout(to); }
 }
 
+const send = async (chat, text, kb) => { const r = await tg('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: kb }); return !!(r && r.ok); };
+const H = { tg, send, show: (chat, mid, v) => show(chat, mid, v), esc, rp, norm, GR, wa, gem: (k, b, s) => gem(k, b, s) };
 const MENUKEYS = { menu: 'm', caraorder: 'o', tanyajawab: 'f' };
 module.exports = async (req, res) => {
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
@@ -284,7 +288,7 @@ module.exports = async (req, res) => {
     const q = String((req.query && req.query.setup) || '');
     if (!q || !eq(q, SECRET())) return L.send(res, 403, { error: 'forbidden' });
     const r1 = await tg('setWebhook', { url: 'https://' + host + '/api/telegram', secret_token: SECRET(), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
-    const r2 = await tg('setMyCommands', { commands: [{ command: 'start', description: 'Mulai / menu utama' }, { command: 'menu', description: 'Buka menu produk' }, { command: 'harga', description: 'Lihat daftar harga' }, { command: 'batal', description: 'Batalkan pesanan yang sedang diisi' }] });
+    const r2 = await tg('setMyCommands', { commands: [{ command: 'start', description: 'Mulai / menu utama' }, { command: 'menu', description: 'Buka menu produk' }, { command: 'harga', description: 'Lihat daftar harga' }, { command: 'batal', description: 'Batalkan pesanan yang sedang diisi' }, { command: 'reseller', description: 'Daftar / panel reseller' }, { command: 'stop', description: 'Berhenti menerima promo & pengingat' }] });
     const r3 = await tg('setMyDescription', { description: 'Zero To One — akun premium AI, editing, dan hiburan. Lihat harga, tanya jawab, dan pesan langsung. Aktif 24 jam.' });
     return L.send(res, 200, { webhook: r1.ok === true, commands: r2.ok === true, description: r3.ok === true, url: 'https://' + host + '/api/telegram' });
   }
@@ -301,8 +305,10 @@ module.exports = async (req, res) => {
     if (!s) { await tg('sendMessage', { chat_id: chat, text: 'Katalog belum siap, coba lagi sebentar ya kak 🙏' }); return L.send(res, 200, { ok: true }); }
     const prods = L.publicSite(s, []).products, mid = cq && cq.message ? cq.message.message_id : 0;
     tg('sendChatAction', { chat_id: chat, action: 'typing' });
+    const X = require('./_tgx');
+    if (await X.handle({ H, u, s, chat, from, cq, m, host })) return L.send(res, 200, { ok: true });
     const st = await getSt(chat);
-    const go = async (v) => { await show(chat, mid, v || vMenu(s, host, from.first_name)); if (v && v.ctx) await setSt(chat, Object.assign({}, st, { ctx: v.ctx })); };
+    const go = async (v) => { await show(chat, mid, v || vMenu(s, host, from.first_name)); if (v && v.ctx) { await setSt(chat, Object.assign({}, st, { ctx: v.ctx })); X.noteCat(chat, GR[v.ctx.g].cats[v.ctx.i]).catch(() => {}); } };
 
     if (cq) {
       const d = String(cq.data || '');
@@ -353,7 +359,7 @@ module.exports = async (req, res) => {
       const r = search(prods, txt, scope);
       if (r) v = vResult(s, r, host);
     }
-    if (!v) { const ci = catIntent(txt); if (ci) { const ask = /\b(ada|ready|tersedia|punya|jual)\b/i.test(txt); v = vProduct(s, prods, ci.g, ci.i, host, ask ? pickOne(['Ada kak 😊 Ini pilihannya 👇', 'Ada dong kak 🧡 Cek ya 👇']) : pickOne(['Siap kak, ini pilihannya 👇', 'Oke kak, ini yang tersedia 👇'])); if (v && v.ctx) await setSt(chat, Object.assign({}, st, { ctx: v.ctx })); } }
+    if (!v) { const ci = catIntent(txt); if (ci) { const ask = /\b(ada|ready|tersedia|punya|jual)\b/i.test(txt); v = vProduct(s, prods, ci.g, ci.i, host, ask ? pickOne(['Ada kak 😊 Ini pilihannya 👇', 'Ada dong kak 🧡 Cek ya 👇']) : pickOne(['Siap kak, ini pilihannya 👇', 'Oke kak, ini yang tersedia 👇'])); if (v && v.ctx) { await setSt(chat, Object.assign({}, st, { ctx: v.ctx })); X.noteCat(chat, GR[v.ctx.g].cats[v.ctx.i]).catch(() => {}); } } }
     if (!v) { const i = byText(s, txt); if (i >= 0) v = vFaq(s, i); }
     if (!v && txt.length >= 3 && txt.length <= 300 && !/^\//.test(txt)) { const G0 = st.ctx && GR[st.ctx.g]; v = await aiReply(s, prods, txt, G0 ? G0.cats[st.ctx.i] : ''); }
     if (!v) v = { text: pickOne(['Hmm, aku belum nangkep maksudnya kak 🙏', 'Maaf kak, aku kurang paham 🙏']) + '\nCoba ketik nama produk + durasi (contoh: <i>canva 1 bulan</i>), atau pilih di bawah. Kalau butuh dibantu orang, langsung chat admin ya.', kb: { inline_keyboard: grpKb(s).inline_keyboard.concat([[{ text: '💬 Chat Admin', url: wa(s, 'Halo Admin Zero To One, saya dari Telegram bot.') }]]) } };
@@ -361,3 +367,5 @@ module.exports = async (req, res) => {
   } catch (e) { /* selalu 200 agar Telegram tidak mengulang kiriman */ }
   L.send(res, 200, { ok: true });
 };
+
+module.exports.H = H;
