@@ -1,0 +1,55 @@
+ZERO TO ONE · TOKO v5.0 · ADMIN BOT, RESELLER, FOLLOW-UP
+=======================================================
+
+FILE BARU (semua di folder api/): _tgu.js, _tgx.js, _tgr.js, _tgb.js, cron.js
+FILE BERUBAH: api/telegram.js, vercel.json
+Upload ke GitHub seperti biasa (timpa), lalu Vercel deploy otomatis.
+
+ENVIRONMENT VARIABLE BARU (Vercel > Settings > Environment Variables, lalu Redeploy)
+  TELEGRAM_ADMIN_CODE = kode masuk mode admin (minimal 8 karakter, BEDA dari webhook secret)
+  CRON_SECRET         = kunci pekerjaan harian (minimal 16 karakter)
+Nilainya diberikan lewat chat, jangan ditulis di file/GitHub.
+
+LANGKAH SETELAH DEPLOY
+  1. Buka  https://DOMAIN-TOKO/api/telegram?setup=<TELEGRAM_WEBHOOK_SECRET>
+     (memperbarui daftar perintah bot: /reseller dan /stop)
+  2. Pastikan owner sudah terdaftar: kirim /daftar <TELEGRAM_WEBHOOK_SECRET> (sekali saja)
+  3. Kirim ke bot:  /admin <TELEGRAM_ADMIN_CODE>   (pesan kode otomatis dihapus bot)
+  4. Ketik  bantuan  untuk daftar perintah.  Keluar: ketik  keluar
+
+MODE ADMIN
+  Aktif sampai kamu ketik "keluar" (tanpa batas waktu). Hanya jalan di chat owner.
+  Semua perubahan menampilkan pratinjau dulu: balas "ya" atau "batal". "urungkan" mengembalikan.
+  Hapus produk: ketik persis HAPUS.  Ganti sandi & kunci rahasia tetap hanya di panel/Vercel.
+
+CONTOH
+  raflex off | reborn on
+  stok gemini pro 6b 10, capcut private 3
+  semua gemini habis kecuali gemini pro 6b sisa 3
+  /stokvendor raflex   (ditanya satu per satu)
+  harga spotify 1b jadi 25rb | modal ... | rs ... | vip ...
+  sembunyikan netflix | tampilkan netflix
+  /tambah Nama | Kategori | hari | harga | modal | vendor | stok
+  batasstok 3  (notifikasi stok menipis)
+  Kalimat bebas diterjemahkan Gemini (jika GEMINI_API_KEY ada) dan tetap lewat pratinjau.
+
+RESELLER
+  Pelanggan: /reseller (daftar: nama, WA, kode promo) -> owner pilih Reseller / VIP / Tolak
+  Dapat ID R001, R002, ...  Harga: kolom rs (Reseller) dan vip (VIP) di data produk.
+  Isi saldo: minimal Rp10.000, kirim foto bukti, owner tekan Setujui.
+  Tarik saldo: minimal Rp10.000, biaya admin Rp2.000 (dipotong dari yang ditarik), owner tekan Sudah ditransfer.
+  Beli: saldo terpotong, stok berkurang, owner tekan Selesai atau Tolak (saldo + stok kembali).
+  Admin: reseller | reseller menunggu | reseller R001 | tier R001 vip | saldo R001 +50000 catatan
+         blokir R001 | buka R001 | kirim R001 teks | kode tambah HEMAT vip | atur (minimal & biaya)
+
+FOLLOW-UP & SIARAN
+  Otomatis tiap hari 10.00 WIB (cron Vercel) untuk yang pernah klik bot lalu diam:
+  H+1 bantuan, H+3 opsi lebih ringan (harga nyata dari data), H+7 penutup. Lalu berhenti.
+  Dilewati: yang sudah beli 14 hari terakhir, reseller, owner, yang /stop, yang memblokir bot.
+  Maksimal 6 follow-up per orang per 30 hari. Tiap pesan ada tombol Berhenti dan /stop.
+  promo Diskon ... | sampai 25/12   (promo nyata, ikut di follow-up dan siaran; "promo off")
+  siaran teks {nama}  -> pratinjau -> "kirim".  Disarankan maksimal 2-3 kali seminggu.
+  jalankan  = jalankan follow-up harian sekarang.
+  Catatan: paket gratis Vercel hanya mengizinkan cron sekali sehari dan jamnya bisa meleset hingga 1 jam.
+
+DATA BARU DI REDIS (otomatis): tg:u pengguna, rs:* reseller/saldo, tg:log riwayat, tg:undo 5 snapshot.
