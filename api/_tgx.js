@@ -23,6 +23,7 @@ function describe(s, acts) {
     if (a.k === 'del') a.ids.forEach((id) => out.push('• 🗑 HAPUS: ' + esc(pn(s, id))));
     if (a.k === 'cat+') out.push('• Tambah kategori <b>' + esc(a.name) + '</b>');
     if (a.k === 'cat-') out.push('• Hapus kategori <b>' + esc(a.name) + '</b> (kosong)');
+    if (a.k === 'order') a.items.forEach((x) => out.push('• Pesanan ' + esc(x.label) + ' → <b>' + (a.op === 'hapus' ? '🗑 DIHAPUS' : a.op === 'selesai' ? 'selesai' : 'dibatalkan') + '</b>'));
     if (a.k === 'set') out.push('• Pengaturan <code>' + esc(a.path) + '</code> → <b>' + esc(String(a.val)) + '</b>');
   });
   return out;
@@ -115,23 +116,46 @@ function parseAdmin(s, txt) {
   return null;
 }
 
-/* ---------- AI: kalimat bebas → aksi (tetap lewat pratinjau) ---------- */
-async function aiActs(H, s, text) {
+/* ---------- AI: asisten admin yang mengerti kalimat bebas ---------- */
+async function pendingOrders() {
+  const ids = (await L.cmd('ZREVRANGE', 'zto:ord', 0, 79)) || [];
+  return ids.length ? (await L.cmd('MGET', ...ids.map((i) => 'ord:' + i))).filter(Boolean).map((v) => JSON.parse(v)).filter((o) => o.status === 'menunggu') : [];
+}
+function stockSummary(s) {
+  const by = {}; s.products.forEach((p) => { const c = by[p.cat] || (by[p.cat] = { n: 0, out: 0, lim: 0, vend: new Set() }); c.n++; if (p.stock === 0) c.out++; else if (typeof p.stock === 'number') c.lim++; });
+  const rows = Object.keys(by).map((k) => '• <b>' + esc(k) + '</b>: ' + (by[k].n - by[k].out) + ' tersedia' + (by[k].out ? ', <b>' + by[k].out + ' habis</b>' : '') + (by[k].lim ? ' (' + by[k].lim + ' bertanda jumlah)' : ''));
+  const limited = s.products.filter((p) => typeof p.stock === 'number' && p.stock > 0).slice(0, 25).map((p) => '   – ' + esc(short(p.name, 42)) + ': <b>' + p.stock + '</b>');
+  const off = U.vendors(s).filter((v) => (s.vendorOn || {})[v] === false);
+  return '📦 <b>Ringkasan stok</b>' + (off.length ? '\n🔴 Vendor OFF: ' + off.join(', ') : '') + '\n' + rows.join('\n') + (limited.length ? '\n\n<b>Yang stoknya berupa angka:</b>\n' + limited.join('\n') : '\n\nSemua yang tersedia bersifat tak terbatas (∞).') + '\n\nMau diubah? Bilang saja, misalnya <i>"gemini habis semua"</i>.';
+}
+async function aiAdmin(H, s, text) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
-  const list = s.products.map((p) => p.id + '|' + clean(p.name) + '|' + L.vk(p.vendor)).join('\n').slice(0, 24000);
-  const sys = 'Kamu penerjemah perintah admin toko. Ubah kalimat admin menjadi JSON aksi. Balas HANYA JSON: {"acts":[...]} atau {"acts":[]} bila tidak yakin. Jenis aksi: {"k":"vendor","v":"raflex","on":false} ; {"k":"stock","items":[["id",angka_atau_null]]} ; {"k":"hide","ids":["id"],"val":true} ; {"k":"field","ids":["id"],"f":"price|modal|rs|vip|days","val":angka}. Vendor yang ada: ' + U.vendors(s).join(',') + '. Pakai HANYA id dari daftar. "habis/kosong" = stok 0. Jangan mengarang id. Daftar (id|nama|vendor):\n' + list;
-  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
+  if (!(await L.rate('rl:tgadmai:' + new Date().toISOString().slice(0, 10), 300, 90000))) return null;
+  const prods = s.products.map((p) => p.id + '|' + short(p.name, 44) + '|' + L.vk(p.vendor) + '|' + (typeof p.stock === 'number' ? p.stock : 'inf') + '|' + p.price + (p.hidden ? '|hidden' : '')).join('\n').slice(0, 20000);
+  const po = (await pendingOrders()).slice(0, 25), pol = po.map((o) => o.id + '|' + short(o.prodName, 30) + '|' + o.nama + '|' + o.total + (o.src === 'reseller' ? '|reseller' : '')).join('\n');
+  const hist = ((await L.cmd('LRANGE', 'tg:hist', 0, 5)) || []).map((x) => JSON.parse(x)).reverse();
+  const sys = 'Kamu adalah asisten admin pribadi untuk owner toko akun premium "Zero To One". Gaya bicara: santai, hangat, singkat (maks 3 kalimat), panggil "bos". Kamu mengerti bahasa sehari-hari dan typo. ' +
+    'Tugasmu: (1) menjawab pertanyaan tentang stok, produk, vendor, pesanan HANYA dari DATA di bawah, jangan mengarang; (2) menyusun aksi perubahan. Semua aksi akan otomatis ditampilkan sebagai pratinjau dan hanya jalan setelah owner membalas "ya", jadi cukup susun aksinya tanpa meminta konfirmasi lagi. ' +
+    'Jika permintaan ambigu atau produk yang dimaksud tidak jelas, tanyakan balik di "say" dan kosongkan acts. Jika owner hanya ngobrol, balas ramah di "say". ' +
+    'Balas HANYA JSON: {"say":"teks","summary":false,"view":"","acts":[]}. Isi "summary":true bila owner minta gambaran/cek semua stok. Isi "view" dengan kata kunci produk bila owner ingin melihat daftar produk tertentu. ' +
+    'Jenis aksi: {"k":"vendor","v":"raflex","on":false} ; {"k":"stock","items":[["id",angka_atau_null]]} (habis=0, tak terbatas=null) ; {"k":"hide","ids":["id"],"val":true} ; {"k":"field","ids":["id"],"f":"price|modal|rs|vip|days","val":angka} ; {"k":"order","ids":["id pesanan"],"op":"selesai|batal|hapus"}. ' +
+    'Pakai HANYA id dari DATA. Vendor yang ada: ' + U.vendors(s).map((v) => v + '(' + ((s.vendorOn || {})[v] === false ? 'OFF' : 'ON') + ')').join(',') + '.\n\nPRODUK (id|nama|vendor|stok|harga):\n' + prods + '\n\nPESANAN MENUNGGU (id|produk|nama|total):\n' + (pol || '(tidak ada)');
+  const contents = []; hist.forEach((h) => { contents.push({ role: 'user', parts: [{ text: h.u }] }); contents.push({ role: 'model', parts: [{ text: h.a }] }); }); contents.push({ role: 'user', parts: [{ text: String(text).slice(0, 500) }] });
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000);
   try {
-    const j = await H.gem(key, { systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: String(text).slice(0, 400) }] }], generationConfig: { temperature: 0, maxOutputTokens: 4000, responseMimeType: 'application/json' } }, ac.signal);
+    const j = await H.gem(key, { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.2, maxOutputTokens: 4000, responseMimeType: 'application/json' } }, ac.signal);
     const raw = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts.map((p) => p.text || '').join('');
-    const o = JSON.parse(String(raw || '').replace(/^```json|```$/g, '')), ids = new Set(s.products.map((p) => p.id)), vs = U.vendors(s), acts = [];
+    const o = JSON.parse(String(raw || '').replace(/^```json|```$/g, '')), ids = new Set(s.products.map((p) => p.id)), vs = U.vendors(s), oid = new Map(po.map((x) => [x.id, x])), acts = [];
     (Array.isArray(o.acts) ? o.acts : []).slice(0, 10).forEach((a) => {
       if (a.k === 'vendor' && vs.includes(a.v) && typeof a.on === 'boolean') acts.push({ k: 'vendor', v: a.v, on: a.on });
       else if (a.k === 'stock' && Array.isArray(a.items)) { const it = a.items.filter((x) => Array.isArray(x) && ids.has(x[0]) && (x[1] === null || (Number.isInteger(x[1]) && x[1] >= 0 && x[1] < 100000))); if (it.length) acts.push({ k: 'stock', items: it.slice(0, 300) }); }
       else if (a.k === 'hide' && Array.isArray(a.ids) && typeof a.val === 'boolean') { const x = a.ids.filter((i) => ids.has(i)); if (x.length) acts.push({ k: 'hide', ids: x, val: a.val }); }
       else if (a.k === 'field' && /^(price|modal|rs|vip|days)$/.test(a.f) && Array.isArray(a.ids) && Number.isFinite(a.val) && a.val >= 0) { const x = a.ids.filter((i) => ids.has(i)); if (x.length) acts.push({ k: 'field', ids: x, f: a.f, val: Math.round(a.val) }); }
+      else if (a.k === 'order' && /^(selesai|batal|hapus)$/.test(a.op) && Array.isArray(a.ids)) { const it = a.ids.filter((i) => oid.has(i)).map((i) => { const x = oid.get(i); return { id: i, label: '#' + i + ' ' + short(x.prodName, 28) + ' · ' + x.nama, src: x.src }; }); if (it.length) acts.push({ k: 'order', op: a.op, items: it }); }
     });
-    return acts.length ? { acts, label: 'AI: ' + String(text).slice(0, 80) } : null;
+    const say = String(o.say || '').trim().slice(0, 600);
+    await L.cmd('LPUSH', 'tg:hist', JSON.stringify({ u: String(text).slice(0, 300), a: (say || 'ok') + (acts.length ? ' [pratinjau ditampilkan]' : '') })); await L.cmd('LTRIM', 'tg:hist', 0, 5);
+    return { say, summary: o.summary === true, view: String(o.view || '').slice(0, 80), acts };
   } catch (e) { return null; } finally { clearTimeout(to); }
 }
 
@@ -145,14 +169,22 @@ async function propose(c, p) {
   await L.cmd('SET', 'tg:pend', JSON.stringify({ acts: p.acts, label: p.label, word: p.word || '' }), 'EX', 900);
   await H.send(chat, '📝 <b>Pratinjau</b> (' + lines.length + ' perubahan)\n' + lines.slice(0, 25).join('\n') + (lines.length > 25 ? '\n…dan ' + (lines.length - 25) + ' lainnya' : '') + '\n\n' + (p.word ? 'Ketik <b>' + p.word + '</b> untuk menghapus permanen, atau <b>batal</b>.' : 'Balas <b>ya</b> untuk menjalankan, atau <b>batal</b>.'));
 }
+async function bulkOrder(H, id, op) {
+  if (op === 'hapus') { const tt = await L.cmd('GET', 'ord:' + id); if (!tt) return 0; const o = JSON.parse(tt); if (o.src === 'reseller' || o.stockApplied) { const r = await U.orderSet(id, 'batal'); if (r.o && r.o.src === 'reseller') await R.refund(H, r.o); } await L.cmd('DEL', 'ord:' + id); await L.cmd('ZREM', 'zto:ord', id); return 1; }
+  const r = await U.orderSet(id, op === 'selesai' ? 'selesai' : 'batal'); if (r.err) return 0;
+  if (op === 'batal' && r.o.src === 'reseller') await R.refund(H, r.o);
+  return 1;
+}
 async function runPending(c, said) {
   const { H, chat } = c; const t = await L.cmd('GET', 'tg:pend'); if (!t) { await H.send(chat, 'Tidak ada perubahan yang menunggu.'); return; }
   const p = JSON.parse(t);
   if (p.word && said !== p.word) { await H.send(chat, 'Untuk menghapus, ketik persis <b>' + p.word + '</b>, atau <b>batal</b>.'); return; }
   await L.cmd('DEL', 'tg:pend');
-  const r = await U.saveSite((site) => apply(site, p.acts), 'admin bot: ' + p.label);
-  await H.send(chat, '✅ Selesai, <b>' + r.out + '</b> perubahan disimpan. Katalog dan bot langsung memakai data baru.\nSalah? ketik <code>urungkan</code>.');
-  U.lowCheck(H, r.site);
+  const siteActs = p.acts.filter((a) => a.k !== 'order'), ordActs = p.acts.filter((a) => a.k === 'order');
+  let msg = '';
+  if (siteActs.length) { const r = await U.saveSite((site) => apply(site, siteActs), 'admin bot: ' + p.label); msg += '✅ <b>' + r.out + '</b> perubahan toko disimpan, katalog dan bot langsung memakai data baru.\nSalah? ketik <code>urungkan</code>.'; U.lowCheck(H, r.site); }
+  if (ordActs.length) { let n = 0; for (const a of ordActs) for (const x of a.items) { n += await bulkOrder(H, x.id, a.op); } msg += (msg ? '\n' : '') + '✅ <b>' + n + '</b> pesanan diproses.'; await U.log('admin bot pesanan: ' + p.label); }
+  await H.send(chat, msg || 'Tidak ada yang berubah.');
 }
 
 /* ---------- stok terpandu ---------- */
@@ -219,13 +251,14 @@ async function ownerText(c, txt, isOwner) {
   }
   if (!isOwner || String((await L.cmd('GET', 'tg:adm')) || '') !== String(chat)) return false;
   c.admin = true;
-  if (/^(keluar|\/keluar|logout)$/.test(low)) { await L.cmd('DEL', 'tg:adm'); await L.cmd('DEL', 'tg:pend'); await L.cmd('DEL', 'tg:wiz'); await H.send(chat, '🔒 Keluar dari mode admin. Sampai jumpa, bos!', { remove_keyboard: true }); return true; }
+  if (/^(keluar|\/keluar|logout)$/.test(low)) { await L.cmd('DEL', 'tg:adm'); await L.cmd('DEL', 'tg:pend'); await L.cmd('DEL', 'tg:wiz'); await L.cmd('DEL', 'tg:hist'); await H.send(chat, '🔒 Keluar dari mode admin. Sampai jumpa, bos!', { remove_keyboard: true }); return true; }
   if (/^(bantuan|help|menu admin)$/.test(low)) { await H.send(chat, HELP); return true; }
   const wz = await L.cmd('GET', 'tg:wiz'); if (wz && !/^\/(?!stokvendor)/.test(txt)) { return wizText(c, JSON.parse(wz), txt); }
   if (/^(ya|y|ok|oke|lanjut|gas|setuju)$/.test(low)) { await runPending(c, ''); return true; }
   if (txt.trim() === 'HAPUS') { await runPending(c, 'HAPUS'); return true; }
   if (/^(batal|cancel|tidak)$/.test(low)) { await L.cmd('DEL', 'tg:pend'); await L.cmd('DEL', 'tg:wiz'); await H.send(chat, 'Dibatalkan, tidak ada yang diubah.'); return true; }
   if (/^status$/.test(low)) { await status(c); return true; }
+  if (/^(?:coba |tolong |kasih |cek |lihat |update )*(?:semua |seluruh )?stok(?: semua| yang ada| saat ini| sekarang)?(?: ya| dong| bung| bos)?$/.test(low)) { await H.send(chat, stockSummary(c.s)); return true; }
   if (/^pesanan$/.test(low)) { await orders(c); return true; }
   if (/^riwayat$/.test(low)) { const l = (await L.cmd('LRANGE', 'tg:log', 0, 14)) || []; await H.send(chat, '🕘 <b>Riwayat perubahan</b>\n' + (l.map((x) => '• ' + esc(x)).join('\n') || '—')); return true; }
   if (/^urungkan$/.test(low)) { const t = await L.cmd('LPOP', 'tg:undo'); if (!t) { await H.send(chat, 'Tidak ada yang bisa diurungkan.'); return true; } const snap = JSON.parse(t), cur = await L.getSite(); const ns = L.fill(L.cleanSite(snap)); ns.rev = cur.rev; await L.putSite(ns); await U.log('urungkan'); await H.send(chat, '↩️ Dikembalikan ke kondisi sebelum perubahan terakhir. (Perubahan panel admin di antaranya ikut kembali.)'); return true; }
@@ -246,9 +279,19 @@ async function ownerText(c, txt, isOwner) {
   if (/^jalankan$/.test(low)) { await H.send(chat, '⏳ Menjalankan follow-up harian…'); const r = await B.runDaily(H, c.s); await H.send(chat, '✅ Selesai: terkirim ' + r.sent + ', dilewati ' + r.skipped + '.'); return true; }
   if (await R.admin(c, low, txt)) return true;
   const p = parseAdmin(c.s, txt);
-  if (p) { await propose(c, p); return true; }
-  if (!/^\//.test(txt) && txt.length >= 6) { const a = await aiActs(H, c.s, txt); if (a) { await propose(c, a); return true; } }
-  await H.send(chat, 'Perintah belum dikenali 🙏 Ketik <code>bantuan</code> untuk daftar perintah. Mau ngobrol sebagai pelanggan? Ketik <code>keluar</code> dulu.');
+  if (p && !(p.err && /Tidak ada produk cocok|tidak ketemu|Tidak bisa dibaca/.test(p.err) && process.env.GEMINI_API_KEY && !/^\//.test(txt))) { await propose(c, p); return true; }
+  if (!/^\//.test(txt)) {
+    H.tg('sendChatAction', { chat_id: chat, action: 'typing' });
+    const a = await aiAdmin(H, c.s, txt);
+    if (a) {
+      if (a.say) await H.send(chat, esc(a.say));
+      if (a.summary) await H.send(chat, stockSummary(c.s));
+      if (a.view) { const v = view(c.s, a.view); if (v) await H.send(chat, v); }
+      if (a.acts.length) await propose(c, { acts: a.acts, label: 'AI: ' + txt.slice(0, 80) });
+      if (a.say || a.summary || a.view || a.acts.length) return true;
+    }
+  }
+  await H.send(chat, 'Maaf bos, saya belum nangkep maksudnya 🙏 Coba kalimat lain, atau ketik <code>bantuan</code>. (Kalau AI sedang tidak aktif, perintah pasti seperti <code>raflex off</code> tetap bisa.)');
   return true;
 }
 async function orderCb(c, act, id) {
