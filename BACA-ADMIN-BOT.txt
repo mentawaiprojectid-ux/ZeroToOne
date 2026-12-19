@@ -53,3 +53,12 @@ FOLLOW-UP & SIARAN
   Catatan: paket gratis Vercel hanya mengizinkan cron sekali sehari dan jamnya bisa meleset hingga 1 jam.
 
 DATA BARU DI REDIS (otomatis): tg:u pengguna, rs:* reseller/saldo, tg:log riwayat, tg:undo 5 snapshot.
+
+UPDATE v5.1 · OBROLAN ADMIN LEBIH LUWES (Gemini)
+  Di mode admin, kalimat bebas kini dimengerti Gemini (butuh GEMINI_API_KEY aktif; cek dengan /cekai).
+  Contoh: "coba cek semua stok yang ada kasih aku update" · "hapus yang menunggu" · "matikan raflex dulu, gemini habis semua kecuali yang 6 bulan sisa 3"
+  AI menjawab santai, bisa menampilkan ringkasan stok, dan menyusun perubahan (stok, vendor, tampil/sembunyi, harga, pesanan selesai/batal/hapus).
+  Semua perubahan tetap lewat pratinjau dan butuh balasan "ya". Bot ingat 3 giliran obrolan terakhir (hilang saat "keluar").
+  Perintah pasti ("raflex off", "stok ...", "status") tetap jalan tanpa AI, jadi tetap bisa walau kuota AI habis.
+  Privasi: agar AI paham, bot mengirim daftar produk (nama, stok, harga) dan pesanan menunggu (produk, nama pemesan, total) ke Gemini.
+  Paket gratis Gemini datanya dapat dipakai Google. Jangan aktifkan jika keberatan; perintah pasti tetap berfungsi.
